@@ -1,0 +1,106 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "fluid.glsl"
+#include "materials.glsl"
+layout(local_size_x=8,local_size_y=4,local_size_z=2) in;
+layout(std430,binding=0) readonly buffer SceneData {uint data[];};
+layout(std430,binding=4) buffer FluidData {vec4 fluid[];};
+layout(push_constant) uniform Pass {uint mode;} pass;
+float word(uint i){return uintBitsToFloat(data[i]);}
+vec4 words(uint i){return vec4(word(i),word(i+1),word(i+2),word(i+3));}
+vec4 at(uint plane,ivec3 p){return fluid[plane*CELLS+cell(p)];}
+vec4 sampleField(uint plane,vec3 p){
+    ivec3 q=ivec3(floor(p));vec3 f=fract(p);
+    vec4 a=mix(mix(at(plane,q),at(plane,q+ivec3(1,0,0)),f.x),
+               mix(at(plane,q+ivec3(0,1,0)),at(plane,q+ivec3(1,1,0)),f.x),f.y);
+    q.z++;
+    vec4 b=mix(mix(at(plane,q),at(plane,q+ivec3(1,0,0)),f.x),
+               mix(at(plane,q+ivec3(0,1,0)),at(plane,q+ivec3(1,1,0)),f.x),f.y);
+    return mix(a,b,f.z);
+}
+vec3 boundary(vec3 v,uvec3 p){
+    if(p.x==0u||p.x+1u==FLUID_SIZE.x)v.x=0.;
+    if(p.y==0u||p.y+1u==FLUID_SIZE.y)v.y=0.;
+    if(p.z==0u||p.z+1u==FLUID_SIZE.z)v.z=0.;
+    return v;
+}
+void main(){
+    uvec3 p=gl_GlobalInvocationID.xyz;
+    if(any(greaterThanEqual(p,FLUID_SIZE)))return;
+    ivec3 q=ivec3(p);uint i=cell(q);
+    const ivec3 X=ivec3(1,0,0),Y=ivec3(0,1,0),Z=ivec3(0,0,1);
+    float dt=clamp(word(23),0.,.033333);
+    if(pass.mode==0u){
+        for(uint k=0u;k<6u;k++)fluid[k*CELLS+i]=vec4(0.);
+        if(p.z==0u)fluid[COLUMN_BASE+column(q.xy)]=vec4(0.);
+        return;
+    }
+    if(pass.mode==1u){
+        // Semi-Lagrangian advection of all three velocity components and
+        // premultiplied dye. Each voxel has a unique writer.
+        vec3 velocity=at(0u,q).xyz;
+        vec3 prev=vec3(p)-velocity*dt;
+        bool fire=data[6]==2u;
+        vec4 dye=sampleField(1u,prev)*exp(-dt*(fire?1.15:.85));
+        velocity=sampleField(0u,prev).xyz*exp(-dt*1.25);
+        velocity.y-=dye.a*dt*(fire?20.:7.);
+        // Genuine depth-wise motion and curl-like forcing of the volume.
+        float phase=float(p.x)*.14+float(p.y)*.17+float(p.z)*.38+word(10)*1.4;
+        velocity+=vec3(sin(phase),cos(phase*.83)*.3,cos(phase))*dye.a*dt*5.;
+        vec2 uv=(vec2(p.xy)+.5)/vec2(FLUID_SIZE.xy);
+        float z=float(p.z)+.5-float(FLUID_SIZE.z)*.5;
+        if(abs(z)<6.5){
+            for(uint j=0u;j<data[22];j++){
+                uint k=data[5]+data[data[21]+j]*12u;
+                vec4 r=words(k),c=words(k+4u);
+                vec2 source=r.xy+vec2(.5,.75)*r.zw;
+                vec2 d=(uv-source)*vec2(FLUID_SIZE.xy);
+                if(abs(d.x)>7.||abs(d.y)>9.)continue;
+                float a=word(k+10u),strength=word(k+9u);
+                float pulse=exp(-a*6.);
+                vec3 ellipsoid=vec3(d/vec2(1.9,2.6),z/2.8);
+                float weight=exp(-dot(ellipsoid,ellipsoid))*strength*(.10+.90*pulse);
+                float energy=weight*dt*31.*float(data[29])*.01;
+                dye+=vec4(linearRGB(palette(c.rgb,data[6])),1.)*energy;
+                // Radial momentum spreads both laterally and in depth.
+                velocity+=vec3(d.x*5.4,(fire?-49.:-26.)-d.y*2.,z*5.)*weight*dt*5.;
+            }
+        }
+        fluid[2u*CELLS+i]=vec4(clamp(boundary(velocity,p),vec3(-65.),vec3(65.)),0.);
+        fluid[3u*CELLS+i]=clamp(dye,0.,5.);
+        return;
+    }
+    if(pass.mode==2u){
+        float div=.5*(at(2u,q+X).x-at(2u,q-X).x+
+                      at(2u,q+Y).y-at(2u,q-Y).y+
+                      at(2u,q+Z).z-at(2u,q-Z).z);
+        fluid[4u*CELLS+i]=vec4(0.,div,0.,0.);
+        fluid[5u*CELLS+i]=vec4(0.,div,0.,0.);
+        return;
+    }
+    if(pass.mode==3u||pass.mode==4u){
+        uint src=pass.mode==3u?4u:5u,dst=9u-src;
+        float div=at(src,q).y;
+        float pressure=(at(src,q+X).x+at(src,q-X).x+
+                        at(src,q+Y).x+at(src,q-Y).x+
+                        at(src,q+Z).x+at(src,q-Z).x-div)/6.;
+        fluid[dst*CELLS+i]=vec4(pressure,div,0.,0.);
+        return;
+    }
+    if(pass.mode==5u){
+        // Three-dimensional pressure projection. Boundary faces are closed.
+        vec3 v=at(2u,q).xyz-.5*vec3(at(4u,q+X).x-at(4u,q-X).x,
+                                    at(4u,q+Y).x-at(4u,q-Y).x,
+                                    at(4u,q+Z).x-at(4u,q-Z).x);
+        fluid[i]=vec4(clamp(boundary(v,p),vec3(-65.),vec3(65.)),0.);
+        fluid[CELLS+i]=at(3u,q);
+        return;
+    }
+    // After a device barrier: integrate each projected density column.
+    // Only z==0 is dispatched for this mode.
+    if(pass.mode==6u&&p.z==0u){
+        vec4 total=vec4(0.);
+        for(uint z=0u;z<FLUID_SIZE.z;z++)total+=at(1u,ivec3(q.xy,int(z)));
+        fluid[COLUMN_BASE+column(q.xy)]=total/float(FLUID_SIZE.z);
+    }
+}

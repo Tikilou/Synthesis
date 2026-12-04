@@ -1,0 +1,105 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "materials.glsl"
+#include "effects.glsl"
+#include "fluid.glsl"
+// Diffuse atmosphere and impact radiance at quarter resolution. Geometry,
+// text, material contours and particle trails are still native resolution.
+// Two planes follow the existing HDR and bloom scratch planes.
+layout(local_size_x=8,local_size_y=8) in;
+layout(std430,binding=0) readonly buffer SceneData {uint data[];};
+layout(std430,binding=2) buffer LightData {uvec2 light[];};
+layout(std430,binding=4) readonly buffer FluidData {vec4 fluid[];};
+float word(uint i){return uintBitsToFloat(data[i]);}
+vec4 words(uint i){return vec4(word(i),word(i+1),word(i+2),word(i+3));}
+void storeLight(uint i,vec3 c,float a){light[i]=uvec2(packHalf2x16(c.rg),packHalf2x16(vec2(c.b,a)));}
+vec4 columnAt(vec2 uv){
+    vec2 f=uv*vec2(FLUID_SIZE.xy)-.5;ivec2 p=ivec2(floor(f));vec2 t=fract(f);
+    return mix(mix(fluid[COLUMN_BASE+column(p)],fluid[COLUMN_BASE+column(p+ivec2(1,0))],t.x),
+        mix(fluid[COLUMN_BASE+column(p+ivec2(0,1))],fluid[COLUMN_BASE+column(p+ivec2(1))],t.x),t.y);
+}
+vec4 dyeSlice(ivec2 p,int z,vec2 t){
+    return mix(mix(fluid[CELLS+cell(ivec3(p,z))],fluid[CELLS+cell(ivec3(p+ivec2(1,0),z))],t.x),
+        mix(fluid[CELLS+cell(ivec3(p+ivec2(0,1),z))],fluid[CELLS+cell(ivec3(p+ivec2(1),z))],t.x),t.y);
+}
+vec4 dyeAt(vec3 uv){
+    vec3 f=uv*vec3(FLUID_SIZE)-.5;ivec3 p=ivec3(floor(f));vec3 t=fract(f);
+    return mix(dyeSlice(p.xy,p.z,t.xy),dyeSlice(p.xy,p.z+1,t.xy),t.z);
+}
+void main(){
+    uvec2 full=uvec2(data[0],data[1]),extent=(full+3u)/4u,p=gl_GlobalInvocationID.xy;
+    if(any(greaterThanEqual(p,extent)))return;
+    vec2 uv=(vec2(p)+.5)/vec2(extent),resolution=vec2(full),pos=uv*resolution;
+    uint style=data[6],bg=data[7];
+    float intensity=float(data[8])*.01,time=word(10),atmosphere=float(data[19])*.01;
+    vec3 tint=style==2u?vec3(.038,.008,.003):style==3u?vec3(.003,.027,.032):vec3(.005,.010,.022);
+    float vignette=max(0.,1.-length((uv-vec2(.5,.68))*vec2(1.4,1.)));
+    vec2 refractOffset=vec2(0.);
+    bool hasFluid=(style==2u||style==3u)&&atmosphere>0.&&word(23)>0.;
+    if(hasFluid&&data[30]>0u){
+        vec2 stepUv=1./vec2(FLUID_SIZE.xy);
+        vec2 gradient=vec2(columnAt(uv+vec2(stepUv.x,0.)).a-columnAt(uv-vec2(stepUv.x,0.)).a,
+            columnAt(uv+vec2(0.,stepUv.y)).a-columnAt(uv-vec2(0.,stepUv.y)).a);
+        float rise=(word(31)-uv.y)*768.;
+        float fade=(1.-smoothstep(45.,115.,rise))*smoothstep(-35.,-5.,rise);
+        refractOffset=clamp(gradient,vec2(-1.),vec2(1.))*.003*float(data[30])*.01*fade;
+    }
+    vec2 backgroundUv=uv+refractOffset;
+    vec3 color=vec3(.001,.0015,.003);
+    if(bg!=0u)color+=tint*vignette*vignette;
+    if(bg==2u&&atmosphere>0.){
+        float wisps=fbm(backgroundUv*vec2(7.,4.)+vec2(time*.055,-time*.033));
+        vec2 q=backgroundUv-vec2(.5,.5);
+        float shape=0.;vec3 hue=tint;
+        if(style==0u){shape=pow(.5+.5*sin(q.x*11.+sin(q.y*8.-time*.42)*1.6+time*.38),4.);hue=vec3(.025,.055,.12);}
+        else if(style==1u){shape=pow(.5+.5*cos(q.x*17.+q.y*11.+sin(q.y*6.+time*.32)),7.);hue=vec3(.055,.105,.17);}
+        else if(style==2u){shape=pow(fbm(q*vec2(5.,3.)+vec2(time*.03,time*.065)),3.);hue=vec3(.16,.047,.012);}
+        else if(style==3u){shape=pow(.5+.5*sin(q.y*17.+sin(q.x*11.+time*.35)*2.1-time*.44),5.);hue=vec3(.008,.11,.14);}
+        else if(style==5u){shape=pow(.5+.5*cos(length(q+vec2(sin(time*.16)*.2,0.))*20.-time*.32),7.);hue=vec3(.075,.12,.16);}
+        else if(style==6u){shape=pow(.5+.5*cos(q.x*5.-q.y*9.+time*.27),5.);hue=vec3(.10,.09,.07);}
+        color+=(tint*pow(wisps,3.)*.28+hue*shape*.15)*vignette*min(atmosphere,1.);
+    }
+    vec3 glow=vec3(0.);
+    uvec2 pixel=min(uvec2(pos),full-1u);
+    uint tile=(pixel.y/32u)*data[2]+pixel.x/32u;
+    for(uint j=data[32u+tile];j<data[33u+tile];j++){
+        uint i=data[5]+data[data[4]+j]*12u;
+        if(data[i+8u]!=3u)continue;
+        vec4 r=words(i),c=words(i+4u);
+        vec2 origin=r.xy*resolution,size=r.zw*resolution,local=(pos-origin)/size;
+        if(any(lessThan(local,vec2(0)))||any(greaterThan(local,vec2(1))))continue;
+        glow+=impactLight(pos,origin+size*.5,size,resolution.y/768.,
+            palette(c.rgb,style),word(i+9u),word(i+10u),word(i+11u),style,intensity,atmosphere);
+    }
+    float strike=word(31);float rise=(strike-uv.y)*768.;
+    float volumeFade=strike>=.9999?1.:(1.-smoothstep(45.,115.,rise))*smoothstep(-35.,-5.,rise);
+    if(hasFluid && volumeFade>0.){
+        // Orthographic front-to-back ray integration of the actual
+        // persistent voxel density. Column reduction rejects empty rays.
+        vec4 columnDensity=columnAt(uv);
+        if(columnDensity.a>.00005){
+            vec3 scatter=vec3(0.);float transmittance=1.;
+            int steps=data[6]==2u?16:12;
+            for(int step=0;step<steps;step++){
+                float z=(float(step)+.5)/float(steps);
+                vec4 field=dyeAt(vec3(uv,z));
+                if(field.a<.00001)continue;
+                float variation=.80+.20*fbm(uv*vec2(61.,36.)+vec2(z*5.,-time*.35));
+                float density=field.a*variation;
+                float a=1.-exp(-density*5./float(steps));
+                vec3 albedo=field.rgb/max(field.a,.0001);
+                // Transmittance shadows deeper layers; warm emissive
+                // combustion and cool liquid scattering remain distinct.
+                float lighting=.42+.58*exp(-z*1.5);
+                vec3 radiance=albedo*lighting;
+                if(style==2u)radiance+=mix(albedo,vec3(1.,.20,.015),.48)*min(field.a*.25,1.2);
+                scatter+=transmittance*a*radiance;
+                transmittance*=1.-a;
+                if(transmittance<.012)break;
+            }
+            glow+=scatter*(.16+.20*intensity)*min(atmosphere,1.)*volumeFade;
+        }
+    }
+    uint n=extent.x*extent.y,index=p.y*extent.x+p.x,base=full.x*full.y+2u*n;
+    storeLight(base+index,color,refractOffset.x);storeLight(base+n+index,glow,refractOffset.y);
+}

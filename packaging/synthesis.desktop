@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Synthesis
+Comment=Learn and play piano
+Comment[fr]=Apprendre et jouer du piano
+Exec=synthesis %F
+Icon=synthesis
+Terminal=false
+Categories=AudioVideo;Audio;Music;
+MimeType=audio/midi;audio/x-midi;application/vnd.recordare.musicxml;application/vnd.recordare.musicxml+xml;
+StartupNotify=true

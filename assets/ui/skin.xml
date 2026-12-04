@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<skin>
+  <ui id="sunkenButton" background="ui_window_sunken" backgroundOverlay1="ui_window_sunken_o1" backgroundOverlay2="ui_window_sunken_o2" textureBorder="10"/>
+  <ui id="settingsWindow" background="ui_window_settings" backgroundOverlay1="ui_window_settings_o1" backgroundOverlay2="ui_window_settings_o2" textureBorder="13"/>
+  <ui id="softEdgeWindow" inherit="settingsWindow"/>
+  <ui id="tooltipWindow" inherit="settingsWindow"/>
+  <ui id="arrowButton" background="ui_window_arrow" backgroundOverlay1="ui_window_arrow_o1" backgroundOverlay2="ui_window_arrow_o2" textureBorder="20"/>
+</skin>

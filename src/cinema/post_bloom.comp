@@ -1,0 +1,39 @@
+#version 450
+// Quarter-resolution bright-pass and two separable Gaussian blur passes.
+// A push constant selects extraction, horizontal blur, or vertical blur.
+// Full-resolution HDR and both scratch planes live in one device-local SSBO.
+layout(local_size_x=8,local_size_y=8) in;
+layout(std430,binding=0) readonly buffer SceneData {uint data[];};
+layout(std430,binding=2) buffer LightData {uvec2 light[];};
+layout(push_constant) uniform Pass {uint mode;} pass;
+vec3 loadLight(uint i){return vec3(unpackHalf2x16(light[i].x),unpackHalf2x16(light[i].y).x);}
+void storeLight(uint i,vec3 c){light[i]=uvec2(packHalf2x16(c.rg),packHalf2x16(vec2(c.b,0.)));}
+void main(){
+    uvec2 full=uvec2(data[0],data[1]), extent=(full+3u)/4u,p=gl_GlobalInvocationID.xy;
+    if(any(greaterThanEqual(p,extent)))return;
+    uint base=full.x*full.y, n=extent.x*extent.y, i=p.y*extent.x+p.x;
+    if(pass.mode==0u){
+        vec3 sum=vec3(0.);
+        for(uint y=0u;y<4u;y++)for(uint x=0u;x<4u;x++){
+            uvec2 at=min(p*4u+uvec2(x,y),full-1u);
+            vec3 c=loadLight(at.y*full.x+at.x);
+            float peak=max(c.r,max(c.g,c.b));
+            // Soft knee, preserving saturated highlights instead of whitening.
+            float knee=smoothstep(.65,1.45,peak);
+            float emission=unpackHalf2x16(light[at.y*full.x+at.x].y).y;
+            sum+=c*knee*emission*.0625;
+        }
+        storeLight(base+i,sum);return;
+    }
+    uint src=pass.mode==1u?base:base+n;
+    uint dst=pass.mode==1u?base+n:base;
+    const float weights[5]=float[5](.227027,.1945946,.1216216,.054054,.016216);
+    vec3 sum=loadLight(src+i)*weights[0];
+    for(int k=1;k<=4;k++){
+        ivec2 delta=pass.mode==1u?ivec2(k,0):ivec2(0,k);
+        uvec2 a=uvec2(clamp(ivec2(p)+delta,ivec2(0),ivec2(extent)-1));
+        uvec2 b=uvec2(clamp(ivec2(p)-delta,ivec2(0),ivec2(extent)-1));
+        sum+=(loadLight(src+a.y*extent.x+a.x)+loadLight(src+b.y*extent.x+b.x))*weights[k];
+    }
+    storeLight(dst+i,sum);
+}

@@ -1,0 +1,176 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "materials.glsl"
+#include "effects.glsl"
+#include "particle_layout.glsl"
+#include "particle_optics.glsl"
+// Scene pass writes unclipped linear HDR radiance, in packed FP16 planes.
+// Every pixel has a single writer; tile bins retain stable layer ordering.
+layout(local_size_x=8,local_size_y=8) in;
+layout(std430,binding=0) readonly buffer SceneData {uint data[];};
+layout(std430,binding=2) buffer LightData {uvec2 light[];};
+layout(std430,binding=3) readonly buffer ParticleData {vec4 sparks[];};
+float word(uint i){return uintBitsToFloat(data[i]);}
+vec4 words(uint i){return vec4(word(i),word(i+1),word(i+2),word(i+3));}
+vec3 mediaColor(vec2 uv){
+    vec4 crop=words(data[14]);
+    vec2 q=clamp(crop.xy+uv*crop.zw,vec2(0.),vec2(.999999));
+    uvec2 pos=uvec2(q*vec2(data[12],data[13]));
+    return linearRGB(unpackUnorm4x8(data[data[14]+4u+pos.y*data[12]+pos.x]).rgb);
+}
+// Read only the disjoint low-resolution planes written in the ambient
+// pass. No invocation samples another invocation's native HDR output.
+vec4 loadLight(uint i){return vec4(unpackHalf2x16(light[i].x),unpackHalf2x16(light[i].y));}
+vec4 sampleAmbient(vec2 uv,uvec2 extent,uint base){
+    vec2 f=uv*vec2(extent)-.5;ivec2 i=ivec2(floor(f));vec2 t=fract(f);
+    ivec2 m=ivec2(extent)-1;
+    uvec2 a=uvec2(clamp(i,ivec2(0),m)),b=uvec2(clamp(i+ivec2(1,0),ivec2(0),m));
+    uvec2 c=uvec2(clamp(i+ivec2(0,1),ivec2(0),m)),d=uvec2(clamp(i+ivec2(1),ivec2(0),m));
+    return mix(mix(loadLight(base+a.y*extent.x+a.x),loadLight(base+b.y*extent.x+b.x),t.x),
+        mix(loadLight(base+c.y*extent.x+c.x),loadLight(base+d.y*extent.x+d.x),t.x),t.y);
+}
+// Reflection of actual note geometry across the keyboard plane.
+// Tile bins bound the work; no decorative reflection texture.
+vec3 reflectedNote(vec2 p,vec2 resolution,uint style){
+    if(any(lessThan(p,vec2(0.)))||any(greaterThanEqual(p,resolution)))return vec3(0.);
+    uvec2 xy=uvec2(p);
+    uint tile=(xy.y/32u)*data[2]+xy.x/32u;
+    vec3 light_=vec3(0.);
+    for(uint j=data[32u+tile];j<data[33u+tile];j++){
+        uint i=data[5]+data[data[4]+j]*12u;
+        if(data[i+8u]!=0u)continue;
+        vec4 r=words(i),c=words(i+4u);
+        vec2 size=r.zw*resolution,center=(r.xy+r.zw*.5)*resolution;
+        float dist=roundedBox(p-center,size*.5,min(3.,min(size.x,size.y)*.38));
+        float coverage=1.-smoothstep(-.8,2.,dist);
+        light_=max(light_,linearRGB(palette(c.rgb,style))*coverage*c.a);
+    }
+    return light_;
+}
+vec3 keyReflection(vec2 p,vec2 resolution,float strike,float rough,uint style){
+    float distance=max(0.,p.y-strike);
+    vec2 reflected=vec2(p.x,strike-distance*1.42-1.);
+    float spread=1.+rough*(2.+distance*.035);
+    vec3 sample_=reflectedNote(reflected,resolution,style)*.55;
+    sample_+=reflectedNote(reflected+vec2(spread,0.),resolution,style)*.225;
+    sample_+=reflectedNote(reflected-vec2(spread,0.),resolution,style)*.225;
+    return sample_*exp(-distance/max(resolution.y*.095,1.));
+}
+void main(){
+    uvec2 pixel=gl_GlobalInvocationID.xy,extent=uvec2(data[0],data[1]);
+    if(any(greaterThanEqual(pixel,extent)))return;
+    vec2 resolution=vec2(extent),p=vec2(pixel)+.5,uv=p/resolution;
+    float unit=resolution.y/768.;
+    uint style=data[6];
+    float intensity=float(data[8])*.01,time=word(10);
+    bool particles=data[9]!=0u && data[20]>0u;
+    float gloss=float(data[18])*.01;
+    uvec2 quarter=(extent+3u)/4u;
+    uint n=quarter.x*quarter.y,ambient=extent.x*extent.y+2u*n;
+    vec4 background=sampleAmbient(uv,quarter,ambient);
+    // The diffuse illumination is independent of material shading.
+    // Sample it once, then reuse it on nearby surfaces and at resolve.
+    vec4 irradiance=sampleAmbient(uv,quarter,ambient+n);
+    vec3 glow=irradiance.rgb;
+    vec3 color=data[15]==1u?mediaColor(uv+vec2(background.a,irradiance.a)):background.rgb;
+    vec4 material=vec4(data[24],data[25],data[26],data[27])*.01;
+    float keyRoughness=float(data[28])*.01;
+    float strike=word(31)*resolution.y;
+    vec3 reflection=vec3(0.);
+    if(data[15]!=2u&&style!=4u&&p.y>=strike&&gloss>0.&&material.z>0.)
+        reflection=keyReflection(p,resolution,strike,keyRoughness,style);
+    uint tile=(pixel.y/32u)*data[2]+pixel.x/32u;
+    uint begin=data[32u+tile],end=data[33u+tile];
+    float emission=0.;
+    for(uint j=begin;j<end;j++){
+        uint i=data[5]+data[data[4]+j]*12u;
+        vec4 r=words(i),c=words(i+4u);
+        vec2 origin=r.xy*resolution,size=r.zw*resolution,center=origin+size*.5;
+        vec2 local=(p-origin)/max(size,vec2(.001));
+        uint kind=data[i+8u];
+        // Most tile references do not cover this pixel. Reject them
+        // before evaluating material parameters or loading particle data.
+        float pad=kind==2u?1.+9.*unit:1.;
+        if(any(lessThan(p,origin-vec2(pad)))||any(greaterThan(p,origin+size+vec2(pad))))continue;
+        float strength=word(i+9u),age=word(i+10u),seed=word(i+11u);
+        vec3 note=palette(c.rgb,style);
+        if(kind==0u){
+            float radius=min(3.6*unit,min(size.x,size.y)*.38);
+            float dist=roundedBox(p-center,size*.5,radius);
+            // Crisp contour, then a separate, wide optical bloom pass.
+            float coverage=sdfCoverage(dist);
+            if(coverage>0.) {
+                color=mix(color,barMaterial(local,size,dist,unit,note,style,time,seed,intensity,gloss,material,glow,color),coverage*c.a);
+                emission=mix(emission,1.,coverage*c.a);
+            }
+        }else if(kind==1u||kind==2u){
+            float dist=roundedBox(p-center,size*.5,min(2.*unit,min(size.x,size.y)*.4));
+            float mask=sdfCoverage(dist);
+            if(kind==2u&&data[15]!=2u){
+                float shadow=roundedBox(p-center-vec2(1.8,3.4)*unit,size*.5,min(2.*unit,min(size.x,size.y)*.4));
+                color*=1.-.36*exp(-max(shadow,0.)/max(1.4*unit,.3))*(1.-mask);
+            }
+            if(mask>0.){
+                if(data[15]==2u)color=mix(color,linearRGB(note),mask*strength*.45);
+                else {
+                    vec3 surface=keyMaterial(local,size,dist,unit,kind==2u,note,strength,intensity,gloss,keyRoughness,material.z);
+                    // Dynamic reflection from the actual nearby note light,
+                    // not a fixed stripe painted on the key.
+                    float response=kind==2u?.42:.22;
+                    surface+=glow*response*gloss*exp(-clamp(local.y,0.,1.)*4.);
+                    surface+=reflection*gloss*material.z*(kind==2u?.52:.14);
+                    color=mix(color,surface,mask);
+                }
+                emission=mix(emission,strength*.45,mask);
+            }
+        }else if(kind==3u){
+            // Bound the work to the emitter rectangle, not the complete tile.
+            if(all(greaterThanEqual(local,vec2(0)))&&all(lessThanEqual(local,vec2(1)))) {
+                // The broad plume and halo are already in the ambient
+                // plane. Only thin, high-frequency trails are drawn here.
+                vec2 q=(p-vec2(center.x,center.y+size.y*.25))/max(unit,.001);
+                if(particles && style!=4u && q.y<18. && q.y> -165.) {
+                    uint start=pitchSlot(seed)*PER_PITCH*STRIDE;
+                    uint masks=ambient+2u*n+j*2u;
+                    uvec3 mask=uvec3(light[masks],light[masks+1u].x);
+                    for(uint wordIndex=0u;wordIndex<3u;wordIndex++){
+                        uint bits=mask[wordIndex];
+                        while(bits!=0u){
+                        uint k=wordIndex*32u+uint(findLSB(bits));
+                        bits&=bits-1u;
+                        vec4 attr=sparks[start+k*STRIDE+1u];
+                        vec4 ends=sparks[start+k*STRIDE];
+                        // Cheap rejection before distance and exponential.
+                        if(any(lessThan(q,min(ends.xy,ends.zw)-vec2(9.))) ||
+                           any(greaterThan(q,max(ends.xy,ends.zw)+vec2(9.))))continue;
+                        vec4 meta=sparks[start+k*STRIDE+3u];
+                        vec3 original=unpackUnorm4x8(uint(meta.z)).rgb;
+                        vec3 energy=linearRGB(palette(original,style))*meta.w*intensity;
+                        vec4 radiance=particleRadiance(q,ends,attr,k,style,energy,meta.w*intensity);
+                        vec2 f=smoothstep(vec2(0.),vec2(.18),local)*(1.-smoothstep(vec2(.82),vec2(1.),local));
+                        float fade=f.x*f.y*(1.-smoothstep(95.,155.,-q.y))*(1.-smoothstep(8.,18.,q.y));
+                        float strengthScale=(style==2u||style==3u)?.52:.78;
+                        color+=radiance.rgb*fade*strengthScale;
+                        emission=max(emission,radiance.a*fade*strengthScale);
+                        }
+                    }
+                }
+            }
+        }else if(kind==6u&&all(greaterThanEqual(local,vec2(0)))&&all(lessThanEqual(local,vec2(1)))){
+            // Lacquered case and narrow felt rail, behind the key meshes.
+            float y=local.y*size.y/max(unit,.001);
+            float trim=exp(-pow((y-1.1)/.8,2.));
+            vec3 lacquer=vec3(.005,.007,.012)+vec3(.024,.028,.037)*exp(-y*.045);
+            vec3 felt=vec3(.105,.004,.007)*exp(-pow((y-3.)/1.4,2.));
+            color=lacquer+felt+vec3(.12,.13,.15)*trim+reflection*.38*gloss*material.z+glow*.20;
+        }else if(kind==5u&&data[15]==2u&&all(greaterThanEqual(local,vec2(0)))&&all(lessThanEqual(local,vec2(1)))){
+            color=mediaColor(local);
+        }else if(kind==4u&&all(greaterThanEqual(local,vec2(0)))&&all(lessThanEqual(local,vec2(1)))){
+            color=mix(color,linearRGB(c.rgb),c.a);
+        }
+    }
+    color+=glow;
+    emission=max(emission,clamp(max(glow.r,max(glow.g,glow.b)),0.,1.));
+    color=clamp(color,0.,64.);
+    light[pixel.y*extent.x+pixel.x]=uvec2(packHalf2x16(color.rg),packHalf2x16(vec2(color.b,emission)));
+}

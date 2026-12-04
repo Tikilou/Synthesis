@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+set -euo pipefail
+appdir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+# Debian 13 is the ABI baseline. The kernel, glibc and graphics driver
+# interfaces remain host components.
+libc=$(getconf GNU_LIBC_VERSION 2>/dev/null || true)
+version=${libc#glibc }
+if [[ ! "$version" =~ ^([0-9]+)\.([0-9]+) ]] ||
+   (( BASH_REMATCH[1] < 2 || (BASH_REMATCH[1] == 2 && BASH_REMATCH[2] < 41) )); then
+    printf 'Synthesis requires x86-64 Linux with glibc 2.41 or later (Debian 13 baseline). Found: %s\n' "$libc" >&2
+    exit 1
+fi
+export SYNTHESIS_BUNDLE_LIB="$appdir/usr/lib"
+export SYNTHESIS_BUNDLE_SOUNDFONT="$appdir/usr/share/sounds/sf2/FluidR3_GM.sf2"
+export LD_LIBRARY_PATH="$SYNTHESIS_BUNDLE_LIB"
+export GSETTINGS_SCHEMA_DIR="$appdir/usr/share/glib-2.0/schemas"
+export GIO_MODULE_DIR="$appdir/usr/lib/gio/modules"
+export GIO_EXTRA_MODULES=""
+export GTK_PATH="$appdir/usr/lib/gtk-4.0"
+export XDG_DATA_DIRS="$appdir/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+export XKB_CONFIG_ROOT="$appdir/usr/share/X11/xkb"
+export FONTCONFIG_FILE="$appdir/usr/etc/fonts/fonts.conf"
+export FONTCONFIG_PATH="$appdir/usr/etc/fonts"
+if [[ ! -f /usr/share/alsa/alsa.conf ]]; then
+    export ALSA_CONFIG_DIR="$appdir/usr/share/alsa"
+fi
+# The cache must name the current mount directory, not the build machine.
+export GDK_PIXBUF_MODULEDIR="$appdir/usr/lib/gdk-pixbuf-2.0/2.10.0/loaders"
+cache=$(mktemp -d "${TMPDIR:-/tmp}/synthesis-pixbuf.XXXXXXXX")
+trap 'rm -rf -- "$cache"' EXIT
+export GDK_PIXBUF_MODULE_FILE="$cache/loaders.cache"
+escaped=${appdir//\\/\\\\}
+escaped=${escaped//&/\\&}
+escaped=${escaped//|/\\|}
+sed "s|@APPDIR@|$escaped|g" "$appdir/usr/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache.template" > "$GDK_PIXBUF_MODULE_FILE"
+"$appdir/usr/bin/synthesis" "$@"

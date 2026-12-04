@@ -1,0 +1,12 @@
+[package]
+name = "retro-midi"
+version.workspace = true
+edition.workspace = true
+license = "AGPL-3.0-only AND GPL-3.0-only AND LGPL-2.1-or-later AND MPL-2.0"
+rust-version.workspace = true
+description = "Bounded retro music transcription to Standard MIDI Files"
+[dependencies]
+flate2 = "1.1.10"
+crc32fast = "1.5.3"
+libc = "0.2.190"
+sha2 = "0.10.9"

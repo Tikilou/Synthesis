@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<palette>
+  <color id="header" hsv="baseHue,56,28"/>
+  <color id="headerText" rgb="246,249,252"/>
+  <color id="headerRecordIcon" rgb="245,78,91"/>
+  <color id="menuBackground" rgb="24,33,45"/>
+  <color id="menuBackgroundAccent" rgb="31,43,57"/>
+  <color id="screenBackground" rgb="15,21,30"/>
+  <color id="buttonAccept" hsv="acceptHue,69,42"/>
+  <color id="buttonAcceptHover" hsv="acceptHue,70,50"/>
+  <color id="buttonFace" hsv="baseHue,42,37"/>
+  <color id="buttonFaceHover" hsv="baseHue,55,50"/>
+  <color id="buttonSunken" hsv="baseHue,35,27"/>
+  <color id="buttonSunkenHover" hsv="baseHue,45,43"/>
+  <color id="buttonDeny" rgb="134,39,52"/>
+  <color id="buttonDenyHover" rgb="165,53,62"/>
+  <color id="buttonText" rgb="255,255,255"/>
+  <color id="footerText" rgb="209,224,237"/>
+  <color id="textAgainstBackground" rgb="246,249,252"/>
+  <color id="textAgainstBackgroundFaded" rgb="188,206,222"/>
+  <color id="settingsDetail" rgb="195,211,226"/>
+  <color id="warnAgainstBackground" rgb="255,182,112"/>
+  <color id="accentAgainstBackground" rgb="124,225,207"/>
+  <color id="datagridRowBackgroundAlternating" rgb="31,43,57"/>
+  <color id="datagridRowBackgroundSelected" hsv="baseHue,60,48"/>
+  <color id="scrollBackground" rgb="16,23,32"/>
+  <color id="scrollForeground" rgb="104,134,157"/>
+  <color id="scrollForegroundHover" rgb="153,190,214"/>
+  <color id="separatorLine" rgb="75,96,116"/>
+  <color id="fallingMeasureLine" rgb="116,138,159,115"/>
+  <color id="fallingText" rgb="237,244,251"/>
+  <color id="keyboardFelt" rgb="105,36,49"/>
+  <color id="notationCountInBar" hsv="baseHue,68,85,120"/>
+  <color id="notationNoteMatched" rgb="31,135,86"/>
+  <color id="notationNoteUnknown" rgb="202,62,69"/>
+  <color id="bookmarkKeySignature" rgb="216,161,65"/>
+  <color id="bookmarkMetadata" rgb="137,121,221"/>
+  <color id="bookmarkMidi" rgb="89,181,217"/>
+  <color id="bookmarkUser" rgb="241,188,77"/>
+  <color id="timelineLoop" rgb="87,206,174,128"/>
+  <color id="titleBarBackground" rgb="23,31,44,235"/>
+  <color id="titleBarDarkAccent" rgb="14,19,29"/>
+  <color id="titleBarLightAccent" rgb="66,83,103"/>
+  <color id="titleBarMajorText" rgb="255,255,255"/>
+  <color id="titleBarMinorText" rgb="199,216,232"/>
+  <color id="songSettingsGrayBox" rgb="42,55,69"/>
+  <color id="songSettingsGrayBoxHover" rgb="65,82,100"/>
+  <color id="tooltipBackground" rgb="15,22,32"/>
+  <color id="tooltipText" rgb="248,251,255"/>
+  <theme id="Tangerine">
+    <scalar id="baseHue" value="28"/>
+    <scalar id="acceptHue" value="167"/>
+    <color id="menuBackground" rgb="42,33,27"/>
+    <color id="menuBackgroundAccent" rgb="55,43,34"/>
+  </theme>
+  <theme id="Classique">
+    <scalar id="baseHue" value="220"/>
+    <scalar id="acceptHue" value="125"/>
+    <color id="menuBackground" rgb="48,48,48"/>
+    <color id="menuBackgroundAccent" rgb="60,60,60"/>
+  </theme>
+</palette>

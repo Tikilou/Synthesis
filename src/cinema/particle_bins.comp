@@ -1,0 +1,40 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "particle_layout.glsl"
+// Tile-local masks are rebuilt each frame from the simulated trajectories.
+// A native-resolution pixel visits only particles intersecting its tile.
+layout(local_size_x=64) in;
+layout(std430,binding=0) readonly buffer SceneData {uint data[];};
+layout(std430,binding=2) buffer LightData {uvec2 light[];};
+layout(std430,binding=3) readonly buffer ParticleData {vec4 sparks[];};
+float word(uint i){return uintBitsToFloat(data[i]);}
+void main(){
+    uint tile=gl_GlobalInvocationID.x;
+    if(tile>=data[2]*data[3])return;
+    uvec2 full=uvec2(data[0],data[1]),quarter=(full+3u)/4u;
+    uint base=full.x*full.y+4u*quarter.x*quarter.y;
+    vec2 resolution=vec2(full);
+    float unit=resolution.y/768.;
+    vec2 tileMin=vec2(tile%data[2],tile/data[2])*32.;
+    vec2 tileMax=min(tileMin+32.,resolution);
+    for(uint j=data[32u+tile];j<data[33u+tile];j++){
+        uint i=data[5]+data[data[4]+j]*12u;
+        if(data[i+8u]!=3u)continue;
+        uvec3 mask=uvec3(0);
+        if(data[9]!=0u&&data[6]!=4u&&data[20]>0u){
+            vec4 rect=vec4(word(i),word(i+1),word(i+2),word(i+3));
+            vec2 origin=(rect.xy+vec2(.5,.75)*rect.zw)*resolution;
+            vec2 lo=(tileMin-origin)/unit-vec2(9.),hi=(tileMax-origin)/unit+vec2(9.);
+            uint start=pitchSlot(word(i+11u))*PER_PITCH*STRIDE;
+            for(uint k=0u;k<PER_PITCH;k++){
+                uint at=start+k*STRIDE;
+                if(sparks[at+1u].y<=0.)continue;
+                vec4 ends=sparks[at];
+                if(any(lessThan(max(ends.xy,ends.zw),lo))||any(greaterThan(min(ends.xy,ends.zw),hi)))continue;
+                mask[k/32u]|=1u<<(k%32u);
+            }
+        }
+        light[base+j*2u]=mask.xy;
+        light[base+j*2u+1u]=uvec2(mask.z,0u);
+    }
+}

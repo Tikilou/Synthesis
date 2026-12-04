@@ -1,0 +1,8 @@
+# Empty optional TSV columns are significant.
+assets/svg/MANIFEST.tsv whitespace=-blank-at-eol
+# Keep upstream notices and source headers unchanged.
+retro-midi/backend/spc-gme/LICENSE -text whitespace=-blank-at-eol,-blank-at-eof,cr-at-eol
+retro-midi/backend/gba-hle/LICENSE -text whitespace=-blank-at-eol
+retro-midi/backend/gba-hle/hle-bios.s -text whitespace=-blank-at-eol
+
+retro-midi/backend/midi-ochre/LICENSE -text whitespace=-blank-at-eol,-blank-at-eof,cr-at-eol

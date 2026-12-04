@@ -1,0 +1,91 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "materials.glsl"
+#include "effects.glsl"
+#include "particle_layout.glsl"
+// Persistent per-pitch particle cohorts. Each invocation exclusively
+// owns four vec4s: segment, radius/opacity, velocity/lifetime and
+// last observed attack age/cohort serial. No atomics or CPU particle list.
+layout(local_size_x=64) in;
+layout(std430,binding=0) readonly buffer SceneData {uint data[];};
+layout(std430,binding=3) buffer ParticleData {vec4 sparks[];};
+layout(push_constant) uniform Pass {uint reset;} pass;
+float word(uint i){return uintBitsToFloat(data[i]);}
+void main(){
+    uint id=gl_GlobalInvocationID.x;
+    if(id>=PARTICLE_COUNT)return;
+    uint pitch=id/PER_PITCH,slot=id%PER_PITCH, cohort=slot/PER_BURST;
+    uint particle=slot%PER_BURST,at=id*STRIDE;
+    uint item=data[data[21]+data[22]+pitch];
+    if(item==0xffffffffu || data[9]==0u || data[6]==4u || data[20]==0u){
+        sparks[at]=vec4(0.);
+        sparks[at+1u]=vec4(0.);
+        sparks[at+2u]=vec4(0.);
+        sparks[at+3u]=vec4(-1.,0.,0.,0.);
+        return;
+    }
+    uint source=data[5]+item*12u;
+    float age=clamp(word(source+10u),0.,1.);
+    float dt=clamp(word(23),.001,.033333);
+    vec4 meta=pass.reset!=0u?vec4(-1.,0.,0.,0.):sparks[at+3u];
+    vec4 ends=pass.reset!=0u?vec4(0.):sparks[at];
+    vec4 attr=pass.reset!=0u?vec4(0.):sparks[at+1u];
+    vec4 motion=pass.reset!=0u?vec4(0.):sparks[at+2u];
+    uint eventBase=data[21]+data[22]+128u;
+    bool explicitEvents=data[eventBase]!=0u;
+    uint eventAt=eventBase+1u+(pitch*COHORTS+cohort)*4u;
+    uint serial=explicitEvents?data[eventAt]:0u;
+    float eventAge=explicitEvents&&serial!=0u?word(eventAt+1u):age*1.1;
+    bool attack=explicitEvents?(serial!=0u&&uint(meta.y)!=serial):(age<1.&&(meta.x<0.||age+.001<meta.x));
+    if(attack)meta.y=explicitEvents?float(serial):mod(meta.y+1.,float(COHORTS));
+    if(attack&&(explicitEvents||cohort==uint(meta.y))){
+        float seed=float(pitch)*1.73+float(particle)*13.37+mod(meta.y,4093.)*37.13;
+        uint style=data[6],family=particle%4u;
+        float life=.38+.67*hash(seed+4.);
+        if(style==1u||style==5u)life*=1.15;
+        if(style==2u)life*=.85;
+        if(style==3u&&family<2u)life*=1.20;
+        float birth=.08*hash(seed+8.);
+        float t=eventAge-birth;
+        float angle=(hash(seed)-.5)*(data[6]==3u?2.25:1.55);
+        vec2 velocity=vec2(sin(angle),-cos(angle))*(80.+250.*hash(seed+2.));
+        if(style==2u)velocity.y*=1.25;
+        if(style==3u&&family<2u){velocity.x*=1.25;velocity.y*=.73;}
+        if(style==6u){velocity.x*=1.18;velocity.y*=.82;}
+        vec2 start=trajectory(max(0.,t),velocity,seed,data[6]);
+        ends=vec4(start,start);
+        motion=vec4(velocity*exp(-2.1*max(0.,t)),life,t);
+        float radius=.45+.90*hash(seed+5.);
+        if((style==1u||style==5u||style==3u)&&family<2u)radius*=1.40;
+        attr=vec4(radius,0.,particle<data[20]?1.:0.,seed);
+        // Store the attack's colour/energy with its cohort. A later note
+        // at the same pitch must not recolour or extinguish an old trail.
+        vec3 rgb=vec3(word(source+4u),word(source+5u),word(source+6u));
+        meta.z=explicitEvents?float(data[eventAt+2u]):float(packUnorm4x8(vec4(clamp(rgb,0.,1.),0.)));
+        meta.w=clamp(explicitEvents?word(eventAt+3u):word(source+9u),0.,1.);
+    }else if(attr.z>0.){
+        // Semi-implicit Euler integration, with a bounded step, drag,
+        // buoyancy/gravity and deterministic position-dependent wind.
+        motion.w+=dt;
+        if(motion.w>=0.&&motion.w<motion.z){
+            vec2 velocity=motion.xy;
+            float wind=sin(ends.y*.043+attr.w+motion.w*4.)*(data[6]==3u?66.:32.);
+            float gravity=data[6]==3u?142.:data[6]==2u?-26.:data[6]==6u?155.:76.;
+            velocity+=vec2(wind,gravity)*dt;
+            velocity*=exp(-2.1*dt);
+            vec2 next=ends.xy+velocity*dt;
+            if(next.y>0.){next.y=0.;velocity.y=-abs(velocity.y)*.26;}
+            ends=vec4(next,mix(ends.zw,ends.xy,clamp(dt*17.,0.,1.)));
+            motion.xy=velocity;
+        }
+    }
+    if(attr.z>0.&&motion.w>=0.&&motion.w<motion.z){
+        attr.y=pow(max(0.,1.-motion.w/motion.z),1.6);
+    }else{
+        attr.y=0.;
+        if(motion.w>=motion.z)attr.z=0.;
+    }
+    if(particle>=data[20])attr.y=0.;
+    meta.x=age;
+    sparks[at]=ends;sparks[at+1u]=attr;sparks[at+2u]=motion;sparks[at+3u]=meta;
+}

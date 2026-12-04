@@ -1,0 +1,6 @@
+# Native application code is Rust. Do not silently build bundled C/C++
+# libraries: use the installed system libraries through pkg-config.
+# The normal system linker remains available to rustc.
+[env]
+CC = { value = "/bin/false", force = true }
+CXX = { value = "/bin/false", force = true }

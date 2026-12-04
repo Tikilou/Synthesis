@@ -1,0 +1,89 @@
+# key	fr-FR	en-US
+back	Retour	Back
+exit	Quitter	Quit
+playSong	Jouer un morceau	Play a song
+freePlay	Session libre	Free play
+settings	Paramètres	Settings
+help	Aide	Help
+clear	Effacer	Clear
+custom	Personnaliser	Customize
+whatsNew	Nouveautés	What's new
+recentlyPlayed	Récemment joué	Recently played
+songCount	%1% morceaux	%1% songs
+allGrouped	Toutes les chansons (par dossier)	All songs (by folder)
+textboxHintSearch	Rechercher...	Search...
+columnTitle	Titre	Title
+columnFolder	Dossier	Folder
+columnDifficulty	Difficulté	Difficulty
+columnRating	Note	Rating
+columnPlayCount	Lectures	Plays
+columnLastPlayed	Dernière lecture	Last played
+combo	%1% notes consécutives !	%1% notes in a row!
+watchAndListen	Regarder et écouter seulement	Watch and listen only
+deleteUserHelp	Les fichiers de scores ne seront pas effacés.	Score files will not be deleted.
+addFoldersT	Dossiers MIDI	Music folders
+addFolders1	Les fichiers musicaux sont recherchés dans les dossiers surveillés.	Music is found in watched folders.
+addFolders2	Ajoutez vos morceaux à un dossier surveillé pour les retrouver dans la bibliothèque.	Add songs to a watched folder to find them in the library.
+modeMelody1	Mélodie	Melody
+modeRhythm1	Rythme	Rhythm
+modeRecital1	Récital	Recital
+modeMelody2	Jouez chaque note attendue.	Play each expected note.
+modeRhythm2	Jouez les notes au bon moment.	Play notes at the right time.
+modeRecital2	Jouez le morceau sans interruption.	Play the song without stopping.
+songComposer	Compositeur	Composer
+songArranger	Arrangeur	Arranger
+songCopyright	Droits d'auteur	Copyright
+songLicense	Licence	License
+praise0	Parfait !	Perfect!
+praise1	Très bien !	Great!
+praise2	Bien !	Good!
+praise3	Correct !	OK!
+praise4	De justesse !	Just in time!
+modeRhythmShortcut	Exercice rythmique	Rhythm practice
+shortcutHeaderLoops	Boucles	Loops
+metronome	Métronome	Metronome
+iconScreen	Plein écran	Fullscreen
+shortcutHelp	Aide de jeu	Playing help
+toggleSheetMusic	Afficher la portée	Show sheet music
+cycleNotationSize	Taille de notation	Notation size
+advancedMeasures	Lignes de mesure	Measure lines
+advancedFps	Afficher les FPS	Show FPS
+walkLoopBackward	Déplacer la boucle vers l'arrière	Move loop backward
+walkLoopForward	Déplacer la boucle vers l'avant	Move loop forward
+extendLoopBackward	Étendre le début de boucle vers l'arrière	Extend loop start backward
+extendLoopForward	Étendre la fin de boucle vers l'avant	Extend loop end forward
+speedDown	Réduire la vitesse	Decrease speed
+speedUp	Augmenter la vitesse	Increase speed
+prevBookmark	Signet précédent	Previous bookmark
+nextBookmark	Signet suivant	Next bookmark
+shortcutJumpBeginning	Aller au début	Go to beginning
+restartLoop	Recommencer la boucle	Restart loop
+compressNotes	Comprimer les notes descendantes	Compress falling notes
+stretchNotes	Étirer les notes descendantes	Stretch falling notes
+resetNoteScale	Réinitialiser l'échelle des notes	Reset note scale
+pauseBookmark	Éditeur des signets	Bookmark editor
+pauseFingerHint	Éditeur des doigtés	Fingering editor
+pauseLoop	Éditeur de boucle	Loop editor
+recordToggle	Démarrer / arrêter l'enregistrement	Start / stop recording
+hintRemove	Retirer le doigté (édition)	Remove fingering (edit)
+keySpacebar	Espace	Space
+bindKey	Appuyez sur une nouvelle combinaison de touches.	Press a new key combination.
+shortcutJumpB1	Aller au signet 1	Go to bookmark 1
+shortcutJumpB2	Aller au signet 2	Go to bookmark 2
+shortcutJumpB3	Aller au signet 3	Go to bookmark 3
+shortcutJumpB4	Aller au signet 4	Go to bookmark 4
+shortcutJumpB5	Aller au signet 5	Go to bookmark 5
+shortcutJumpB6	Aller au signet 6	Go to bookmark 6
+shortcutJumpB7	Aller au signet 7	Go to bookmark 7
+shortcutJumpB8	Aller au signet 8	Go to bookmark 8
+shortcutJumpB9	Aller au signet 9	Go to bookmark 9
+hintL1	Doigté G1 (édition)	Fingering L1 (edit)
+hintL2	Doigté G2 (édition)	Fingering L2 (edit)
+hintL3	Doigté G3 (édition)	Fingering L3 (edit)
+hintL4	Doigté G4 (édition)	Fingering L4 (edit)
+hintL5	Doigté G5 (édition)	Fingering L5 (edit)
+hintR1	Doigté D1 (édition)	Fingering R1 (edit)
+hintR2	Doigté D2 (édition)	Fingering R2 (edit)
+hintR3	Doigté D3 (édition)	Fingering R3 (edit)
+hintR4	Doigté D4 (édition)	Fingering R4 (edit)
+hintR5	Doigté D5 (édition)	Fingering R5 (edit)

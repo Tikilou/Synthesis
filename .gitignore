@@ -1,0 +1,49 @@
+# Local build outputs and test data.
+/target/
+/build/
+/resources/
+/music/
+/analysis/
+**/__pycache__/
+*.pyc
+*.log
+
+# Local configuration and credentials.
+.env
+.env.*
+/.cargo/*
+!/.cargo/config.toml
+/.*/
+!/.cargo/
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Local package artifacts and user-supplied media.
+*.deb
+*.dmg
+*.apk
+*.AppImage
+*.mid
+*.midi
+*.kar
+*.rmi
+*.musicxml
+*.mxl
+*.nsf
+*.nsfe
+*.gbs
+*.spc
+*.vgm
+*.vgz
+*.gsf
+*.minigsf
+*.gsflib
+*.sf2
+*.sf3
+*.otf
+*.ttf
+
+# Explicitly redistributable embedded music font.
+!/assets/fonts/bravura/Bravura.otf
