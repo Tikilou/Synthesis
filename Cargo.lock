@@ -146,6 +146,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
+name = "composer"
+version = "2026.12.4"
+
+[[package]]
 name = "cpufeatures"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -713,6 +717,7 @@ dependencies = [
  "alsa",
  "ash",
  "base64",
+ "composer",
  "freetype-sys",
  "gdk-pixbuf",
  "gtk4",

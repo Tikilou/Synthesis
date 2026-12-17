@@ -113,6 +113,21 @@ pub fn tools() -> Value {
             "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}, "subsong": {"type": "integer", "minimum": 1, "maximum": 255}, "seconds": {"type": "integer", "minimum": 1, "maximum": 300}}, "required": ["path"]}
         },
         {
+            "name": "compose",
+            "description": "Write a piece with the built-in melody network and add it to the library as a MIDI file; the same settings and seed always give the same file. Takes a few seconds; the answer arrives when the file is written. With open=true the piece is also loaded.",
+            "inputSchema": {"type": "object", "properties": {
+                "style": {"type": "integer", "minimum": 0, "maximum": 15, "description": "0 Chiptune, 1 Blues, 2 Classical, 3 Folk, 4 Game, 5 Phonk, 6 Hip-Hop, 7 Jazz, 8 Synthwave, 9 Techno, 10 Reggae, 11 Bossa, 12 Funk, 13 Lo-fi, 14 Rock, 15 Celtic"},
+                "length": {"enum": ["short", "medium", "long", "very_long", "epic"]},
+                "key": {"type": "integer", "minimum": 0, "maximum": 11, "description": "0 = C ... 11 = B; omit for a random key"},
+                "boldness": {"type": "integer", "minimum": 0, "maximum": 4},
+                "second": {"type": "integer", "minimum": 0, "maximum": 15, "description": "A second style to mix in"},
+                "share": {"type": "integer", "minimum": 10, "maximum": 90, "description": "Percent of the second style, in tens"},
+                "band": {"type": "boolean"},
+                "seed": {"type": "integer", "minimum": 0},
+                "open": {"type": "boolean"}
+            }}
+        },
+        {
             "name": "goto",
             "description": "Debug shortcut: switch directly to a screen by name (see 'state'); 'tab' selects a Settings tab (0-6).",
             "inputSchema": {"type": "object", "properties": {"screen": {"type": "string"}, "tab": {"type": "integer", "minimum": 0, "maximum": crate::State::SETTINGS_TABS.len() - 1}}, "required": ["screen"]}
@@ -356,6 +371,39 @@ fn validate_arguments(name: &str, args: &Value) -> Result<(), String> {
         "notation_user_notes" => {
             if args.get("show").and_then(Value::as_bool).is_none() {
                 return Err("show must be boolean".into());
+            }
+        }
+        "compose" => {
+            integer("style", 0, 15, false)?;
+            integer("key", 0, 11, false)?;
+            integer("boldness", 0, 4, false)?;
+            integer("second", 0, 15, false)?;
+            integer("share", 10, 90, false)?;
+            if args
+                .get("share")
+                .is_some_and(|v| v.as_u64().unwrap_or(1) % 10 != 0)
+            {
+                return Err("'share' must be a multiple of 10".into());
+            }
+            if args.get("length").is_some_and(|v| {
+                !v.as_str()
+                    .is_some_and(|n| crate::compose_ui::FORM_NAMES.contains(&n))
+            }) {
+                return Err("'length' must be short, medium, long, very_long or epic".into());
+            }
+            if args.get("seed").is_some_and(|v| v.as_u64().is_none()) {
+                return Err("'seed' must be a non-negative integer".into());
+            }
+            for flag in ["band", "open"] {
+                if args.get(flag).is_some_and(|v| !v.is_boolean()) {
+                    return Err(format!("'{flag}' must be boolean"));
+                }
+            }
+            if args.get("second").and_then(Value::as_u64)
+                == args.get("style").and_then(Value::as_u64)
+                && args.get("second").is_some()
+            {
+                return Err("'second' must differ from 'style'".into());
             }
         }
         "key" => {
@@ -1136,6 +1184,7 @@ mod tests {
                 "move",
                 "scroll",
                 "open",
+                "compose",
                 "goto",
                 "wait"
             ]
@@ -1165,6 +1214,39 @@ mod tests {
         assert_eq!(unknown["error"]["code"], -32601);
         let bad = dispatch(&mut session, "{", &tx).unwrap();
         assert_eq!(bad["error"]["code"], -32700);
+    }
+
+    #[test]
+    fn compose_arguments_are_validated_before_reaching_the_application() {
+        let ok = |args: Value| validate_arguments("compose", &args);
+        assert!(ok(json!({})).is_ok());
+        assert!(ok(json!({"style": 7, "length": "epic", "key": 11, "boldness": 4, "second": 0, "share": 30,
+            "band": false, "seed": 18446744073709551615u64, "open": true}))
+        .is_ok());
+        for bad in [
+            json!({"style": 16}),
+            json!({"key": 12}),
+            json!({"boldness": 5}),
+            json!({"share": 35}),
+            json!({"share": 5}),
+            json!({"length": "huge"}),
+            json!({"seed": -1}),
+            json!({"seed": "1"}),
+            json!({"band": 1}),
+            json!({"open": "yes"}),
+            json!({"style": 3, "second": 3}),
+        ] {
+            assert!(ok(bad.clone()).is_err(), "{bad}");
+        }
+        let settings = crate::compose_ui::settings_from_json(
+            &json!({"style": 9, "length": "long", "key": 2, "second": 5, "share": 40, "band": false}),
+        );
+        assert_eq!(
+            (settings.style, settings.second, settings.share),
+            (9, Some(5), 40)
+        );
+        assert_eq!((settings.key, settings.band), (Some(2), false));
+        assert_eq!(settings.form, composer::music::Form::Long);
     }
 
     #[test]

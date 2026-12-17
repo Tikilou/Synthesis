@@ -1,12 +1,12 @@
 [workspace]
-members = ["retro-midi"]
-default-members = [".", "retro-midi"]
+members = ["retro-midi", "composer"]
+default-members = [".", "retro-midi", "composer"]
 resolver = "3"
 
 [workspace.package]
 version = "2026.12.4"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.100"
 
 [package]
 name = "open-synthesia"
@@ -18,6 +18,7 @@ description = "Synthesis native Linux piano player and practice application"
 
 [dependencies]
 retro-midi = { path = "retro-midi" }
+composer = { path = "composer" }
 gtk4 = { version = "0.10.3", features = ["v4_10"] }
 gdk-pixbuf = "0.21.5"
 roxmltree = "0.20.0"

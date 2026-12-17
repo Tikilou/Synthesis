@@ -12,6 +12,7 @@ mod benchmark;
 mod bookmarks;
 mod cinema;
 mod clean_expression;
+mod compose_ui;
 mod cursor;
 mod diagnostic_log;
 mod duration;

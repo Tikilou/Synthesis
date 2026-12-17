@@ -520,6 +520,11 @@ impl State {
             }
         } else if layout.import.hit(x, y) {
             return Action::OpenFile;
+        } else if self
+            .library_compose_button_span(layout)
+            .is_some_and(|(bx, bw)| hit(x, y, bx, layout.import.y, bw, layout.import.h))
+        {
+            return Action::Compose;
         } else if hit(
             x,
             y,

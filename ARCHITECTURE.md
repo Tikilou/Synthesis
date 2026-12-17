@@ -58,6 +58,13 @@ screen adapters and tests.
   execution loop. The worker exclusively owns the synthesizer and
   output routing, and is not driven by GTK repaint timing.
 - retro-midi: independent conversion and validation of retro formats.
+- composer: independent crate, pure computation without GTK or audio. A small
+  recurrent neural network (weights in `network.bin`) writes a melody over
+  chords in one of 16 styles, an arranger adds bass, accompaniment and
+  drums, and `composer::generate` returns a Standard MIDI file for a given
+  settings value and seed; the same seed always gives the same file. The
+  library's "Composer" dialog (`compose_ui`) runs it on a worker thread and
+  saves the file in the library like any imported piece.
 - cinema: optional graphics/media rendering remains separate.
 
 Long stateful algorithms in the score parser, score conversion,

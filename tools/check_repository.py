@@ -14,6 +14,8 @@ SCREENSHOT = "screenshot.png"
 SCREENSHOT_SHA = "34792f8baccc62a9e39664c2f7d8edf5f8d5b405f21256c1f1bfd2dbe2cd30f3"
 FONT = "assets/fonts/bravura/Bravura.otf"
 FONT_SHA = "cdf0f893ee1fdb64b7f6713d71ee0dcfc349c0ac01429a8e451b01a9e79f5f3b"
+NETWORK = "composer/src/network.bin"
+NETWORK_SHA = "ccbdcb911c5aa3d60fb5f283bf684d42ac9c42f7b77d23f8f3783d13a4471e5e"
 FORBIDDEN_DIRS = {"target", "build", "analysis", "resources", "music", "__pycache__", ".git"}
 FORBIDDEN_SUFFIXES = {".pem", ".key", ".p12", ".pfx", ".tar", ".7z", ".rar", ".dmg", ".deb", ".appimage", ".apk", ".exe", ".dll", ".so", ".a", ".o", ".pyc", ".log", ".mid", ".midi", ".kar", ".rmi", ".musicxml", ".mxl", ".spc", ".nsf", ".nsfe", ".gbs", ".vgm", ".vgz", ".gsf", ".minigsf", ".gsflib", ".sf2", ".sf3", ".ttf", ".otf", ".tga", ".png", ".jpg", ".jpeg", ".pdf", ".zip", ".gz"}
 PRIVATE = re.compile(r"(?:FUN_[0-9a-f]{6,}|notation-oracle|/home/[^/\s]+/\.[^/\s]+/|/media/[^/\s]+/Documents/|192\.168\.\d{1,3}\.\d{1,3}|OPEN_SYNTHESIA_RESOURCES_DIR|SYNTHESIS_TEXTURES)", re.I)
@@ -89,6 +91,10 @@ def main():
         if rel == FONT:
             if hashlib.sha256(data).hexdigest() != FONT_SHA:
                 errors.append(f"{rel}: unexpected font digest")
+            continue
+        if rel == NETWORK:
+            if hashlib.sha256(data).hexdigest() != NETWORK_SHA:
+                errors.append(f"{rel}: unexpected network weights digest")
             continue
         if rel.startswith("src/cinema/") and path.suffix == ".spv":
             if data[:4] != bytes.fromhex("03022307") or not path.with_suffix(".comp").is_file():
