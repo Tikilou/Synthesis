@@ -4,7 +4,7 @@ Synthesis 2026.12.4 is a Linux proof of concept. The following instructions targ
 
 ## Dependencies
 
-The workspace uses Rust edition 2024. Install Rust 1.88 or later (for example via rustup). The locked dependency graph requires at least Rust 1.88.
+The workspace uses Rust edition 2024. Install Rust 1.100 or later (for example via rustup).
 
 ```bash
 sudo apt install build-essential pkg-config libgtk-4-dev libasound2-dev \

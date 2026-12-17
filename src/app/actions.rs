@@ -36,6 +36,7 @@ pub(crate) fn handle_action(
             | Action::FreeScoreCommand(_)
             | Action::FreeScoreHelp
             | Action::OpenFreeScore
+            | Action::Compose
             | Action::OpenFile
     ) {
         state.borrow_mut().release_desktop_inputs();
@@ -43,6 +44,7 @@ pub(crate) fn handle_action(
     }
     match action {
         Action::None => {}
+        Action::Compose => crate::compose_ui::show_dialog(state, drawing, window),
         Action::CinemaMedia => cinema::media::show_dialog(state, drawing, window),
         Action::CinemaEffects => cinema::editor::show_dialog(state, drawing, window),
         Action::ToggleFullscreen => {
@@ -1491,5 +1493,78 @@ mod tests {
         println!(
             "All configuration modals: one window, capture, focus, cancellation, nested picker and commits PASS"
         );
+    }
+
+    #[test]
+    #[ignore = "requires a private GTK display and isolated application data"]
+    fn the_compose_dialog_writes_a_piece_into_the_library() {
+        assert_eq!(std::env::var("SYNTHESIS_UI_TEST").as_deref(), Ok("1"));
+        gtk::init().unwrap();
+        let app = gtk::Application::builder()
+            .application_id("org.synthesis.ComposeDialogTest")
+            .flags(gtk::gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        app.register(None::<&gtk::gio::Cancellable>).unwrap();
+        let window = gtk::ApplicationWindow::builder()
+            .application(&app)
+            .default_width(960)
+            .default_height(540)
+            .build();
+        let drawing = gtk::DrawingArea::new();
+        modal::install(&window, &drawing);
+        window.present();
+        pump();
+        let state = Rc::new(RefCell::new(crate::State::new_with_scan(false)));
+        crate::compose_ui::show_dialog(&state, &drawing, &window);
+        pump();
+        assert!(modal::is_open(&window));
+        let root: gtk::Widget = window.clone().upcast();
+        let seed = find(&root, &|w| w.downcast_ref::<gtk::Entry>().is_some())
+            .and_downcast::<gtk::Entry>()
+            .unwrap();
+        seed.set_text("2026");
+        let button = |label: &str| {
+            find(&root, &|w| {
+                w.downcast_ref::<gtk::Button>()
+                    .is_some_and(|b| b.label().as_deref() == Some(label))
+            })
+            .and_downcast::<gtk::Button>()
+            .unwrap_or_else(|| panic!("no {label} button"))
+        };
+        let write = button("Composer");
+        write.emit_clicked();
+        assert!(!write.is_sensitive(), "the button waits for the piece");
+        let dir = crate::imported::library_dir();
+        let until = Instant::now() + Duration::from_secs(120);
+        let found = loop {
+            pump();
+            let files: Vec<_> = std::fs::read_dir(&dir)
+                .map(|d| d.flatten().map(|e| e.path()).collect())
+                .unwrap_or_default();
+            if let Some(file) = files
+                .into_iter()
+                .find(|f| f.extension().is_some_and(|e| e == "mid"))
+            {
+                break file;
+            }
+            assert!(Instant::now() < until, "no piece after two minutes");
+        };
+        pump();
+        assert!(write.is_sensitive(), "the button is free again");
+        let name = found.file_name().unwrap().to_string_lossy().into_owned();
+        assert_eq!(name, "Composition-Chiptune-000007ea.mid");
+        let bytes = std::fs::read(&found).unwrap();
+        let song = crate::midi::parse(&bytes, &name).unwrap();
+        assert!(song.notes.len() > 8 && song.duration > 1.0);
+        // the same seed and settings give the same file
+        let (_, again) = composer::generate(
+            &composer::settings::Settings {
+                style: 0,
+                ..composer::settings::Settings::default()
+            },
+            2026,
+        );
+        assert_eq!(bytes, again);
+        assert!(state.borrow().message.contains("Composition ajoutée"));
     }
 }

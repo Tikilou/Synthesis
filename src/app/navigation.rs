@@ -45,6 +45,7 @@ pub(crate) enum Action {
     ToggleFullscreen,
     ResizeWindow(i32, i32),
     OpenFreeScore,
+    Compose,
     FreeScoreHelp,
     FreeScoreCommand(crate::free_score_ui::ScoreCommand),
     Quit,

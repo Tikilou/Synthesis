@@ -245,6 +245,11 @@ impl Synth {
                 delete_settings(settings);
                 return Err("FluidSynth ne peut pas réserver les canaux du métronome".into());
             }
+            // Do not ask for a real-time audio thread. Under rtkit (most desktop sessions) the process may then
+            // not run 200 ms of CPU without blocking, or the kernel kills it with SIGKILL: with 256 voices and
+            // seventh-order interpolation the audio thread can do that, and playback ended in "Killed".
+            // A failure here only means the setting does not exist: the default is then kept.
+            let _ = setint(settings, c"audio.realtime-prio".as_ptr(), 0);
             let synth = new_synth(settings);
             if synth.is_null() {
                 delete_settings(settings);

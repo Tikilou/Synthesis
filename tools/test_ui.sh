@@ -6,7 +6,7 @@ export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
 export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
 root=$(mktemp -d "${TMPDIR:-/tmp}/synthesis-ui-XXXXXXXX")
 trap 'rm -rf -- "$root"' EXIT
-for test in app::actions::tests::practice_keyboard_help_and_text_modal_are_independent app::actions::tests::score_confirmation_fits_content_in_every_language app::actions::tests::score_track_modal_adapts_to_viewport_and_language app::actions::tests::all_configuration_modals_share_one_window cinema::editor::tests::cinema_studio_gtk_apply_cancel_and_slots; do
+for test in app::actions::tests::the_compose_dialog_writes_a_piece_into_the_library app::actions::tests::practice_keyboard_help_and_text_modal_are_independent app::actions::tests::score_confirmation_fits_content_in_every_language app::actions::tests::score_track_modal_adapts_to_viewport_and_language app::actions::tests::all_configuration_modals_share_one_window cinema::editor::tests::cinema_studio_gtk_apply_cancel_and_slots; do
     case_dir=$(mktemp -d "$root/case-XXXXXXXX")
     mkdir -p "$case_dir"/{home,data,state,config,cache,tmp,music}
     env HOME="$case_dir/home" XDG_DATA_HOME="$case_dir/data" XDG_STATE_HOME="$case_dir/state" \

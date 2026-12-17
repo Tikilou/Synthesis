@@ -164,6 +164,10 @@ pub(crate) fn mcp_execute(
         "move" => reply(command_move(args, state, drawing)),
         "scroll" => reply(command_scroll(args, state, drawing)),
         "open" => reply(command_open(args, state, drawing)),
+        "compose" => {
+            command_compose(id, args, state, drawing);
+            return;
+        }
         "goto" => reply(command_goto(args, state, drawing)),
         "wait" => {
             let ms = args
@@ -446,6 +450,54 @@ fn command_open(
     } else {
         Err(format!("could not open {path}: {}", state.borrow().message))
     }
+}
+
+/// Writes a piece off the main loop; the answer is sent once the file is in the library.
+fn command_compose(
+    id: serde_json::Value,
+    args: &serde_json::Value,
+    state: &Rc<RefCell<State>>,
+    drawing: &gtk::DrawingArea,
+) {
+    if !mcp::begin_wait() {
+        mcp::send(mcp::error(&id, -32000, "too many pending requests"));
+        return;
+    }
+    let settings = crate::compose_ui::settings_from_json(args);
+    let seed = args
+        .get("seed")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or_else(crate::compose_ui::random_seed);
+    let open = args
+        .get("open")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = sender.send(crate::compose_ui::save(&settings, seed));
+    });
+    let (state, drawing) = (Rc::clone(state), drawing.clone());
+    glib::timeout_add_local(Duration::from_millis(50), move || {
+        let written = match receiver.try_recv() {
+            Err(std::sync::mpsc::TryRecvError::Empty) => return glib::ControlFlow::Continue,
+            Ok(written) => written.map_err(|e| format!("composition failed: {e}")),
+            Err(_) => Err("composition failed".to_owned()),
+        };
+        mcp::finish_wait();
+        let outcome = written.and_then(|path| {
+            state.borrow_mut().schedule_library_scan();
+            let shown = path.display().to_string();
+            if open {
+                command_open(&serde_json::json!({ "path": shown }), &state, &drawing)?;
+            }
+            Ok(serde_json::json!({"path": shown, "seed": seed, "opened": open}).to_string())
+        });
+        mcp::send(match outcome {
+            Ok(text) => mcp::text(&id, text, false),
+            Err(text) => mcp::text(&id, text, true),
+        });
+        glib::ControlFlow::Break
+    });
 }
 
 fn command_goto(

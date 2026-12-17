@@ -35,6 +35,7 @@ for its response before sending the next request):
 | goto, wait | Navigate to a screen or allow the main loop to progress |
 | parts_prepared, parts_set_prepared_* | Inspect and edit prepared track assignments |
 | parts_native_markup | Inspect part-assignment metadata |
+| compose | Write a piece with the built-in melody network and add it to the library (optionally open it) |
 | melody_concurrent, notation_user_notes | Change specific persistent preferences |
 
 The reader validates requests and dispatches application calls to the GTK
@@ -42,4 +43,5 @@ main loop. Requests have a 64 KiB limit; queues, pending waits and output
 storage are bounded. Screenshots are serialized through a capture worker.
 Use the advertised schemas and inspect errors; do not assume that background
 actions can bypass an active modal. MCP does not replace physical MIDI
-and display testing. There is no built-in language model or network API.
+and display testing. There is no language model or network API. The `compose` tool runs the built-in melody network, a small local
+neural network.

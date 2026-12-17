@@ -13,6 +13,7 @@ Synthesis is a native Linux application for piano practice, MIDI playback, score
 - MIDI and Karaoke playback, MusicXML and MXL import, personal music library and previews.
 - Melody and rhythm practice, recital mode, sheet music and animated notes.
 - Free play, MIDI recording and export, and a sheet music editor.
+- A built-in composer: a small neural network writes a melody and its band in 16 styles; the piece is added to the library.
 - ALSA MIDI connectivity, FluidSynth audio synthesis, and per-instrument and per-song settings.
 - GTK4/Cairo rendering and optional Vulkan visual effects.
 - Experimental transcription of retro music formats: NSF, NSFe, GBS, SPC, VGM, VGZ, GSF and miniGSF.

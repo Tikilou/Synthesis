@@ -637,6 +637,9 @@ impl State {
             "Dossiers",
             false,
         );
+        if let Some((x, w)) = self.library_compose_button_span(ui) {
+            self.button(ctx, x, ui.import.y, w, ui.import.h, "Composer", false);
+        }
         let sort_x = (self.visual_layout.stage_width - 286.) / 2.;
         let sort_y = ui.footer.y + (ui.footer.h - 38.) / 2.;
         let column_label = match self.library_feedback_data.library_sort.column {
@@ -714,6 +717,15 @@ impl State {
         let start = ui.import.x + ui.import.w + 12.;
         let sort_x = (self.visual_layout.stage_width - 286.) / 2.;
         (sort_x - 12. - start).clamp(60., 168.)
+    }
+    /// The compose button sits right of the centered sort control, before the status text; `None` when it does not fit.
+    pub(crate) fn library_compose_button_span(
+        &self,
+        ui: &layout::LibraryLayout,
+    ) -> Option<(f64, f64)> {
+        let x = (self.visual_layout.stage_width + 286.) / 2. + 12.;
+        let width = (ui.footer.x + ui.footer.w - 185. - 8. - x).min(150.);
+        (width >= 90.).then_some((x, width))
     }
     pub(crate) fn paint_library_slider(
         &self,
